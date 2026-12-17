@@ -3,11 +3,21 @@ on: [push, pull_request]
 jobs:
   tests:
     runs-on: ubuntu-latest
+    env:
+      LAWCORE_PATH: ${{ github.workspace }}/lawcore-src
     strategy:
+      fail-fast: false
       matrix:
         python-version: ['3.11', '3.12']
     steps:
       - uses: actions/checkout@v4
+      - id: lawcore
+        run: echo "ref=$(cat LAWCORE_REF)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: bonzanni/casa-specialist-law
+          ref: ${{ steps.lawcore.outputs.ref }}
+          path: lawcore-src
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}

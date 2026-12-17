@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wetstechnische-informatie xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:owms="http://standaarden.overheid.nl/bwb/owms/" xmlns:overheid="http://standaarden.overheid.nl/owms/terms/" xsi:noNamespaceSchemaLocation="https://repository.officiele-overheidspublicaties.nl/Schema/BWB-WTI/2016-1/xsd/wti_2016-1.xsd" bwb-id="BWBR0003045">
+  <algemene-informatie gegenereerd="2026-12-15T04:51:08">
+    <eerstverantwoordelijke>Veiligheid en Justitie</eerstverantwoordelijke>
+    <afkortingen>
+      <afkorting>BW</afkorting>
+      <afkorting>BW Boek 2</afkorting>
+      <afkorting>BW2</afkorting>
+    </afkortingen>
+    <niet-officiele-titels>
+      <niet-officiele-titel>Nieuw Burgerlijk Wetboek Boek 2</niet-officiele-titel>
+    </niet-officiele-titels>
+    <citeertitel status="officieel">Burgerlijk Wetboek Boek 2</citeertitel>
+    <citeertitels>
+      <citeertitel status="officieel" geldig-tot="9999-12-31" geldig-van="1976-07-01" zichtbaar-tot="9999-12-31" zichtbaar-van="1976-07-01">Burgerlijk Wetboek Boek 2</citeertitel>
+    </citeertitels>
+    <soort-regeling>wet</soort-regeling>
+    <identificatienummer>BWBR0003045</identificatienummer>
+    <rechtsgebieden>
+      <rechtsgebied>
+        <hoofdgebied>Ondernemingspraktijk</hoofdgebied>
+      </rechtsgebied>
+    </rechtsgebieden>
+    <overheidsdomeinen>
+      <overheidsdomein>Economie en ondernemen</overheidsdomein>
+    </overheidsdomeinen>
+  </algemene-informatie>
+  <gerelateerde-regelgeving gegenereerd="2026-12-15T04:51:16">
+    <regeling>
+      <wetsfamilie>
+        <gerelateerde-regeling bwb-id="BWBR0003045" geldig-tot="9999-12-31" geldig-van="1976-07-01" zichtbaar-tot="9999-12-31" zichtbaar-van="1976-07-01">
+          <extref doc="jci1.3:c:BWBR0003045" bwb-id="BWBR0003045">Burgerlijk Wetboek Boek 2</extref>
+        </gerelateerde-regeling>
+      </wetsfamilie>
+      <grondslag-voor>
+        <gerelateerde-regeling bwb-id="BWBR0009946" geldig-tot="2005-05-28" geldig-van="1998-10-24" zichtbaar-tot="9999-12-31" zichtbaar-van="1998-10-24">
+          <extref doc="jci1.3:c:BWBR0009946" bwb-id="BWBR0009946">Beleidsregels inzake afwijkingen van modellen van vennootschapsstatuten</extref>
+        </gerelateerde-regeling>
+        <gerelateerde-regeling bwb-id="BWBR0018438" geldig-tot="9999-12-31" geldig-van="2005-07-27" zichtbaar-tot="9999-12-31" zichtbaar-van="2005-07-27">
+          <extref doc="jci1.3:c:BWBR0018438" bwb-id="BWBR0018438">Besluit actuele waarde</extref>
+        </gerelateerde-regeling>
+        <gerelateerde-regeling bwb-id="BWBR0006278" geldig-tot="2016-01-01" geldig-van="1994-01-01" zichtbaar-tot="9999-12-31" zichtbaar-van="1994-01-01">
+          <extref doc="jci1.3:c:BWBR0006278" bwb-id="BWBR0006278">Besluit bepalingen technische voorziening voor te betalen schaden of uitkeringen herverzekeringsbedrijf</extref>
+        </ge

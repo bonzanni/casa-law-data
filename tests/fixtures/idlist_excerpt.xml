@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<__NS1:BWBIdServiceResultaat xmlns:__NS1="http://schemas.overheid.nl/bwbidservice"
+                             xmlns:log="http://www.armatiek.com/xslweb/functions/log">
+   <__NS1:GegenereerdOp>2026-12-16</__NS1:GegenereerdOp>
+   <__NS1:RegelingInfoLijst>
+      <__NS1:RegelingInfo>
+         <__NS1:BWBId>BWBR0001821</__NS1:BWBId>
+         <__NS1:DatumLaatsteWijziging>2016-01-12</__NS1:DatumLaatsteWijziging>
+         <__NS1:VervalDatum>2003-01-01</__NS1:VervalDatum>
+         <__NS1:OfficieleTitel>Wet van 21 april 1810, Bulletin des Lois 285</__NS1:OfficieleTitel>
+         <__NS1:CiteertitelLijst>
+            <__NS1:Citeertitel>
+               <__NS1:titel>Loi concernant les Mines, les Minières et les Carrières</__NS1:titel>
+               <__NS1:status>officieel</__NS1:status>
+               <__NS1:InwerkingtredingsDatum>1998-01-01</__NS1:InwerkingtredingsDatum>
+            </__NS1:Citeertitel>
+         </__NS1:CiteertitelLijst>
+         <__NS1:NietOfficieleTitelLijst/>
+         <__NS1:AfkortingLijst/>
+         <__NS1:RegelingSoort>wet</__NS1:RegelingSoort>
+      </__NS1:RegelingInfo>
+      <__NS1:RegelingInfo>
+         <__NS1:BWBId>BWBR0001827</__NS1:BWBId>
+         <__NS1:DatumLaatsteWijziging>2026-07-15</__NS1:DatumLaatsteWijziging>
+         <__NS1:VervalDatum/>
+         <__NS1:OfficieleTitel>Wetboek van Burgerlijke Rechtsvordering</__NS1:OfficieleTitel>
+         <__NS1:CiteertitelLijst>
+            <__NS1:Citeertitel>
+               <__NS1:titel>Wetboek van Burgerlijke Rechtsvordering</__NS1:titel>
+               <__NS1:status>redactioneel</__NS1:status>
+               <__NS1:InwerkingtredingsDatum>2023-05-01</__NS1:InwerkingtredingsDatum>
+            </__NS1:Citeertitel>
+            <__NS1:Citeertitel>
+               <__NS1:titel>Wetboek van Burgerlijke Rechtsvordering (geldt in geval van digitaal procederen)</__NS1:titel>
+               <__NS1:status>redactioneel</__NS1:status>
+               <__NS1:InwerkingtredingsDatum>2016-01-01</__NS1:InwerkingtredingsDatum>
+            </__NS1:Citeertitel>
+         </__NS1:CiteertitelLijst>
+         <__NS1:NietOfficieleTitelLijst>
+            <__NS1:NietOfficieleTitel>Wetboek van Burgerlijke Rechtsvordering</__NS1:NietOfficieleTitel>
+         </__NS1:NietOfficieleTitelLijst>
+         <__NS1:AfkortingLijst>
+            <__NS1:Afkorting>Rv</__NS1:Afkorting>
+         </__NS1:AfkortingLijst>
+         <__NS1:RegelingSoort>wet</__NS1:RegelingSoort>
+      </__NS1:RegelingInfo>
+      <__NS1:RegelingInfo>
+         <__NS1:BWBId>BWBR0003045</__NS1:BWBId>
+         <__NS1:DatumLaatsteWijziging>2026-09-05</__NS1:DatumLaatsteWijziging>
+         <__NS1:VervalDatum/>
+         <__NS1:OfficieleTitel>Burgerlijk Wetboek Boek 2, Rechtspersonen</__NS1:OfficieleTitel>
+         <__NS1:CiteertitelLijst>
+            <__NS1:Citeertitel>
+               <__NS1:titel>Burgerlijk Wetboek Boek 2</__NS1:titel>
+               <__NS1:status>officieel</__NS1:status>
+               <__NS1:InwerkingtredingsDatum>2014-01-01</__NS1:InwerkingtredingsDatum>
+            </__NS1:Citeertitel>
+         </__NS1:CiteertitelLijst>
+         <__NS1:NietOfficieleTitelLijst>
+            <__NS1:NietOfficieleTitel>Nieuw Burgerlijk Wetboek Boek 2</__NS1:NietOfficieleTitel>
+         </__NS1:NietOfficieleTitelLijst>
+         <__NS1:AfkortingLijst>
+            <__NS1:Afkorting>BW</__NS1:Afkorting>
+            <__NS1:Afkorting>BW Boek 2</__NS1:Afkorting>
+            <__NS1:Afkorting>BW2</__NS1:Afkorting>
+         </__NS1:AfkortingLijst>
+         <__NS1:RegelingSoort>wet</__NS1:RegelingSoort>
+      </__NS1:RegelingInfo>
+      <__NS1:RegelingInfo>
+         <__NS1:BWBId>BWBR0031268</__NS1:BWBId>
+         <__NS1:DatumLaatsteWijziging>2016-01-15</__NS1:DatumLaatsteWijziging>
+         <__NS1:VervalDatum>2014-07-04</__NS1:VervalDatum>
+         <__NS1:OfficieleTitel>Dividendbelasting, vermindering, vrijstelling en teruggaaf van dividendbelasting</__NS1:OfficieleTitel>
+         <__NS1:CiteertitelLijst>
+            <__NS1:Citeertitel>
+               <__NS1:titel>Dividendbelasting, vermindering, vrijstelling en teruggaaf van dividendbelasting</__NS1:titel>
+               <__NS1:status>redactioneel</__NS1:status>
+               <__NS1:InwerkingtredingsDatum>2012-01-01</__NS1:InwerkingtredingsDatum>
+            </__NS1:Citeertitel>
+         </__NS1:CiteertitelLijst>
+         <__NS1:NietOfficieleTitelLijst/>
+         <__NS1:AfkortingLijst/>
+         <__NS1:RegelingSoort>beleidsregel</__NS1:RegelingSoort>
+      </__NS1:RegelingInfo>
+      <__NS1:RegelingInfo>
+         <__NS1:BWBId>BWBR0049677</__NS1:BWBId>
+         <__NS1:DatumLaatsteWijziging>2024-05-09</__NS1:DatumLaatsteWijziging>
+         <__NS1:VervalDatum>2026-12-31</__NS1:VervalDatum>
+         <__NS1:OfficieleTitel>Besluit van het College voor toetsen en examens van 18 april 2024, kenmerk CvTE-24.00565, houdende vaststelling van de tijdvakken centrale examinering mbo, studiejaar 2025–2026 (Besluit tijdvakken centrale examinering mbo, studiejaar 2025–2026)</__NS1:OfficieleTitel>
+         <__NS1:CiteertitelLijst>
+            <__NS1:Citeertitel>
+               <__NS1:titel>Besluit Tijdvakken centrale examinering mbo, studiejaar 2025–2026</__NS1:titel>
+               <__NS1:status>officieel</__NS1:status>
+               <__NS1:InwerkingtredingsDatum>2024-05-08</__NS1:InwerkingtredingsDatum>
+            </__NS1:Citeertitel>
+         </__NS1:CiteertitelLijst>
+         <__NS1:NietOfficieleTitelLijst/>
+         <__NS1:AfkortingLijst/>
+         <__NS1:RegelingSoort>zbo</__NS1:RegelingSoort>
+      </__NS1:RegelingInfo>
+      <__NS1:RegelingInfo>
+         <__NS1:BWBId>BWBW5113</__NS1:BWBId>
+         <__NS1:DatumLaatsteWijziging>2016-01-12</__NS1:DatumLaatsteWijziging>
+         <__NS1:VervalDatum>2007-11-14</__NS1:VervalDatum>
+         <__NS1:OfficieleTitel>Wet van 8 februari 1996 tot afschaffing van het preventieve toezicht op belastingverordeningen van gemeenten, provincies en waterschappen</__NS1:OfficieleTitel>
+         <__NS1:CiteertitelLijst>
+            <__NS1:Citeertitel>
+               <__NS1:titel>Wet tot afschaffing van het preventieve toezicht op belastingverordeningen van gemeenten, provincies en waterschappen</__NS1:titel>
+               <__NS1:status>officieel</__NS1:status>
+               <__NS1:InwerkingtredingsDatum>1996-07-01</__NS1:InwerkingtredingsDatum>
+            </__NS1:Citeertitel>
+         </__NS1:CiteertitelLijst>
+         <__NS1:NietOfficieleTitelLijst/>
+         <__NS1:AfkortingLijst/>
+         <__NS1:RegelingSoort>wet</__NS1:RegelingSoort>
+      </__NS1:RegelingInfo>
+   </__NS1:RegelingInfoLijst>
+</__NS1:BWBIdServiceResultaat>
