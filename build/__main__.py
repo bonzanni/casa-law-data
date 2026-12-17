@@ -1,12 +1,15 @@
 import argparse
 from contextlib import closing
+from dataclasses import asdict, replace
 from datetime import date, datetime, timezone
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
 import sys
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from lawcore import bwbxml, schema
 
@@ -20,7 +23,11 @@ CENTRAL = (ROOT / "central-laws.txt").read_text().splitlines()
 
 
 def _snapshot(args, started):
+    clock = monotonic()
     publish._require_empty_output(args.out)
+    if (args.out / "run.json").exists():
+        raise BuildError("output already contains: run.json")
+    only_kind = os.environ.get("CASA_LAW_ONLY_KIND") or None
     today = args.today or started.date()
     previous = schema.check_store(args.previous) if args.previous else None
     if previous and str(today) < previous.snapshot_date:
@@ -35,14 +42,51 @@ def _snapshot(args, started):
             conn = schema.create_store(store)
         with closing(conn):
             fetcher = Fetcher(cache=args.cache)
+            initial_requests, initial_retries = fetcher.requests, fetcher.retried
             inventory = fetch_inventory(fetcher, today)
+            if only_kind:
+                inventory = replace(inventory, regs={k: v for k, v in inventory.regs.items() if v.kind == only_kind})
+                if not inventory.regs:
+                    raise BuildError(f"no regulations of kind {only_kind}")
             summary = assemble(conn, inventory, fetcher, today,
                                reuse_texts=previous is not None and previous.parser_revision == revision)
             schema.finalize(conn, snapshot_date=str(today), inventory_date=str(inventory.generated_on),
                             built_at=started.strftime("%Y-%m-%dT%H:%M:%SZ"), parser_revision=revision)
-        publish.publication_checks(store, previous, CENTRAL, today)
-        publish.fresh_text_check(store, Fetcher())
-        publish.package(store, args.out, lawcore_ref=(ROOT / "LAWCORE_REF").read_text().strip(), summary=summary)
+        checked_previous = replace(previous, regulations=0) if only_kind and previous else previous
+        if only_kind:
+            print("trial build: skipping 98 percent comparison with previous store", file=sys.stderr)
+        central = [bwb_id for bwb_id in CENTRAL if bwb_id in inventory.regs] if only_kind else CENTRAL
+        info = publish.publication_checks(store, checked_previous, central, today)
+        fresh_fetcher = Fetcher()
+        fresh_requests, fresh_retries = fresh_fetcher.requests, fresh_fetcher.retried
+        publish.fresh_text_check(store, fresh_fetcher)
+        staging = Path(folder) / "out"
+        manifest = publish.package(store, staging, lawcore_ref=(ROOT / "LAWCORE_REF").read_text().strip(), summary=summary)
+        requests = fetcher.requests - initial_requests
+        retries = fetcher.retried - initial_retries
+        if fresh_fetcher is not fetcher:
+            requests += fresh_fetcher.requests - fresh_requests
+            retries += fresh_fetcher.retried - fresh_retries
+        numbers = asdict(summary)
+        numbers.update(regulations=info.regulations, versions=info.versions, units=info.units,
+                       store_bytes=manifest["store_bytes"], asset_bytes=manifest["asset_bytes"],
+                       seconds=monotonic() - clock, requests=requests, retries=retries, only_kind=only_kind)
+        (staging / "run.json").write_text(json.dumps(numbers, indent=2, default=lambda value: sorted(value) if isinstance(value, (set, frozenset)) else str(value)) + "\n")
+        if only_kind:
+            (staging / "manifest.json").unlink()
+        args.out.mkdir(parents=True, exist_ok=True)
+        written = []
+        try:
+            for path in staging.iterdir():
+                target = args.out / path.name
+                shutil.move(str(path), target)
+                written.append(target)
+        except Exception:
+            for path in written:
+                path.unlink()
+            raise
+        if only_kind:
+            print(f"trial build of kind {only_kind}: no manifest written, not publishable", file=sys.stderr)
 
 
 def main(argv: list[str], *, started: datetime | None = None) -> int:

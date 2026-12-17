@@ -51,7 +51,7 @@ def run(tmp_path, world, today, *start, started=STARTED):
 
 def test_a_weekly_run_writes_two_files(tmp_path, official_world):
     assert run(tmp_path, official_world, "2026-12-21", "--previous", str(official_world.previous_store)) == 0
-    assert {p.name for p in (tmp_path / "out").iterdir()} == {"law.sqlite.xz", "manifest.json"}
+    assert {p.name for p in (tmp_path / "out").iterdir()} == {"law.sqlite.xz", "manifest.json", "run.json"}
     m = json.loads((tmp_path / "out/manifest.json").read_text())
     assert (m["snapshot_date"], m["built_at"], m["inventory_date"]) == ("2026-12-21", "2026-12-21T03:00:05Z", "2026-12-21")
     assert m["parser_revision"] == bwbxml.parser_revision()
@@ -192,3 +192,52 @@ def test_second_snapshot_refuses_existing_pair(tmp_path, official_world, capsys)
     assert "law.sqlite.xz" in error and "manifest.json" in error
     assert not official_world.requests
     assert {p.name: p.read_bytes() for p in out.iterdir()} == original
+
+
+def test_run_numbers_match_store_and_requests(tmp_path, official_world, monkeypatch):
+    monkeypatch.delenv("CASA_LAW_ONLY_KIND", raising=False)
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 0
+    out = tmp_path / "out"
+    numbers = json.loads((out / "run.json").read_text())
+    store = unpacked(out / "law.sqlite.xz")
+    info = schema.check_store(store)
+    assert [numbers[k] for k in ("regulations", "versions", "units")] == [info.regulations, info.versions, info.units]
+    assert numbers["store_bytes"] == store.stat().st_size
+    assert numbers["asset_bytes"] == (out / "law.sqlite.xz").stat().st_size
+    assert numbers["requests"] == len(official_world.requests) and numbers["retries"] == 0
+    assert numbers["only_kind"] is None and numbers["seconds"] >= 0
+    assert {"list_fields", "field_examples", "overlapping", "without_text", "disagreements", "results"} <= numbers.keys()
+
+
+def test_trial_filters_and_cannot_release(tmp_path, official_world, monkeypatch, capsys):
+    from xml.etree import ElementTree as ET
+    for bwb_id, node in official_world.regs.items():
+        ET.SubElement(node, "RegelingSoort").text = "wet" if bwb_id == "BWBR0003045" else "other"
+    monkeypatch.setenv("CASA_LAW_ONLY_KIND", "wet")
+    assert run(tmp_path, official_world, "2026-12-21", "--previous", str(official_world.previous_store)) == 0
+    out = tmp_path / "out"
+    assert {p.name for p in out.iterdir()} == {"law.sqlite.xz", "run.json"}
+    with sqlite3.connect(unpacked(out / "law.sqlite.xz")) as conn:
+        assert conn.execute("SELECT bwb_id, kind FROM regulation").fetchall() == [("BWBR0003045", "wet")]
+    numbers = json.loads((out / "run.json").read_text())
+    assert numbers["only_kind"] == "wet" and numbers["regulations"] == 1
+    error = capsys.readouterr().err
+    assert "98 percent" in error and "trial build of kind wet: no manifest written, not publishable" in error
+    fake = FakeReleases(None)
+    monkeypatch.setattr(pub, "GhReleases", lambda: fake)
+    assert build_main.main(["release", "--out", str(out), "--first"]) == 1 and fake.created == []
+
+
+def test_unknown_trial_kind_writes_nothing(tmp_path, official_world, monkeypatch):
+    monkeypatch.setenv("CASA_LAW_ONLY_KIND", "unknown")
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 1
+    assert not (tmp_path / "out").exists() or not any((tmp_path / "out").iterdir())
+
+
+def test_empty_kind_matches_unset(tmp_path, official_world, monkeypatch):
+    monkeypatch.delenv("CASA_LAW_ONLY_KIND", raising=False)
+    assert run(tmp_path / "a", official_world, "2026-12-14", "--fresh") == 0
+    monkeypatch.setenv("CASA_LAW_ONLY_KIND", "")
+    assert run(tmp_path / "b", official_world, "2026-12-14", "--fresh") == 0
+    for name in ("law.sqlite.xz", "manifest.json"):
+        assert (tmp_path / "a/out" / name).read_bytes() == (tmp_path / "b/out" / name).read_bytes()
