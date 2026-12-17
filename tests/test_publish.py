@@ -137,3 +137,40 @@ def test_fresh_text_check_catches_a_stored_text_that_differs_and_never_reads_a_c
         pub.fresh_text_check(built_store, official_world.fetcher, n=5, seed=1)
     with pytest.raises(ValueError, match="cache"):
         pub.fresh_text_check(built_store, fetch.Fetcher(cache=tmp_path), n=5, seed=1)
+
+
+def empty_central_text(world):
+    from xml.etree import ElementTree as ET
+    from test_assemble import document
+    bwb_id, label = "BWBR0003045", "2026-07-01_0"
+    root = ET.fromstring(document(bwb_id, label))
+    wetgeving = root.find("wetgeving")
+    wetgeving[:] = []
+    wetgeving.text = None
+    world.replace_text(bwb_id, label, ET.tostring(root))
+
+
+def test_central_current_version_without_units_blocks_publication(tmp_path, official_world):
+    empty_central_text(official_world)
+    store = tmp_path / "empty.sqlite"
+    with closing(schema.create_store(store)) as conn:
+        asm.assemble(conn, official_world.inventory(D14), official_world.fetcher, D14, reuse_texts=False)
+        schema.finalize(conn, snapshot_date=str(D14), inventory_date=str(D14),
+                        built_at="2026-12-14T03:00:00Z", parser_revision=bwbxml.parser_revision())
+    with pytest.raises(asm.BuildError, match="BWBR0003045"):
+        pub.publication_checks(store, None, ["BWBR0003045"], D14)
+
+
+def test_package_refuses_existing_pair_before_rename(tmp_path, built_store, summary, monkeypatch):
+    out = tmp_path / "out"
+    pub.package(built_store, out, lawcore_ref="abc", summary=summary)
+    original = {p.name: p.read_bytes() for p in out.iterdir()}
+    replace = Path.replace
+    def fail_manifest(self, target):
+        if self.name == "manifest.json":
+            raise OSError("manifest rename failed")
+        return replace(self, target)
+    monkeypatch.setattr(Path, "replace", fail_manifest)
+    with pytest.raises(asm.BuildError, match="law.sqlite.xz.*manifest.json"):
+        pub.package(built_store, out, lawcore_ref="abc", summary=summary)
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == original

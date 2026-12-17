@@ -20,6 +20,7 @@ CENTRAL = (ROOT / "central-laws.txt").read_text().splitlines()
 
 
 def _snapshot(args, started):
+    publish._require_empty_output(args.out)
     today = args.today or started.date()
     previous = schema.check_store(args.previous) if args.previous else None
     if previous and str(today) < previous.snapshot_date:

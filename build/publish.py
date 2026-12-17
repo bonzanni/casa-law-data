@@ -53,7 +53,8 @@ def publication_checks(store: Path, previous: StoreInfo | None, central: list[st
         for bwb_id in central:
             current = conn.execute("""
                 SELECT 1 FROM regulation JOIN version USING (bwb_id)
-                WHERE bwb_id=? AND ? BETWEEN valid_from AND valid_to AND text_sha512 != ''
+                JOIN unit USING (bwb_id, label)
+                WHERE bwb_id=? AND ? BETWEEN valid_from AND valid_to AND unit.text != ''
             """, (bwb_id, str(today))).fetchone()
             if not current:
                 raise BuildError(f"{bwb_id} has no current version with text")
@@ -72,7 +73,14 @@ def _sha256(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def _require_empty_output(out_dir: Path) -> None:
+    existing = [name for name in ("law.sqlite.xz", "manifest.json") if (out_dir / name).exists()]
+    if existing:
+        raise BuildError(f"output already contains: {', '.join(existing)}")
+
+
 def package(store: Path, out_dir: Path, *, lawcore_ref: str, summary: Summary) -> dict:
+    _require_empty_output(out_dir)
     info = _checked(store, index=True)
     affected = {entry.split()[0] for entry in summary.without_text} | set(summary.disagreements)
     if len(affected) * 100 > summary.swept:

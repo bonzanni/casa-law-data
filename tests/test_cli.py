@@ -157,3 +157,38 @@ def test_build_time_is_utc_to_whole_seconds(tmp_path, official_world):
     assert schema.valid_build_time(info.built_at) and schema.valid_build_time(m["built_at"])
     assert info.built_at == m["built_at"] == "2026-12-21T03:00:05Z"
     assert pub.release_tag(m) == "snapshot-20261221T030005Z"
+
+
+def test_snapshot_rejects_central_current_version_without_units(tmp_path, official_world, capsys):
+    from test_publish import empty_central_text
+    empty_central_text(official_world)
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 1
+    assert "BWBR0003045" in capsys.readouterr().err
+    assert not (tmp_path / "out/law.sqlite.xz").exists()
+    assert not (tmp_path / "out/manifest.json").exists()
+
+
+@pytest.mark.parametrize("names", [("law.sqlite.xz",), ("manifest.json",), ("law.sqlite.xz", "manifest.json")])
+def test_snapshot_refuses_existing_output_before_fetch(tmp_path, official_world, capsys, names):
+    out = tmp_path / "out"
+    out.mkdir()
+    for name in names:
+        (out / name).write_bytes(("old " + name).encode())
+    original = {p.name: p.read_bytes() for p in out.iterdir()}
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 1
+    error = capsys.readouterr().err
+    assert all(name in error for name in names)
+    assert not official_world.requests
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == original
+
+
+def test_second_snapshot_refuses_existing_pair(tmp_path, official_world, capsys):
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 0
+    out = tmp_path / "out"
+    original = {p.name: p.read_bytes() for p in out.iterdir()}
+    official_world.requests.clear()
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 1
+    error = capsys.readouterr().err
+    assert "law.sqlite.xz" in error and "manifest.json" in error
+    assert not official_world.requests
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == original
