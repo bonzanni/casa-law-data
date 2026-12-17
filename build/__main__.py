@@ -27,6 +27,24 @@ def _snapshot(args, started):
     publish._require_empty_output(args.out)
     if (args.out / "run.json").exists():
         raise BuildError("output already contains: run.json")
+    args.out.mkdir(parents=True, exist_ok=True)
+    staging = args.out / ".snapshot-in-progress"
+    os.mkdir(staging)
+    written = []
+    try:
+        publish._require_empty_output(args.out)
+        if (args.out / "run.json").exists():
+            raise BuildError("output already contains: run.json")
+        _build_snapshot(args, started, clock, staging, written)
+        staging.rmdir()
+    except Exception:
+        for path in written:
+            path.unlink()
+        shutil.rmtree(staging)
+        raise
+
+
+def _build_snapshot(args, started, clock, staging, written):
     only_kind = os.environ.get("CASA_LAW_ONLY_KIND") or None
     today = args.today or started.date()
     previous = schema.check_store(args.previous) if args.previous else None
@@ -60,7 +78,6 @@ def _snapshot(args, started):
         fresh_fetcher = Fetcher()
         fresh_requests, fresh_retries = fresh_fetcher.requests, fresh_fetcher.retried
         publish.fresh_text_check(store, fresh_fetcher)
-        staging = Path(folder) / "out"
         manifest = publish.package(store, staging, lawcore_ref=(ROOT / "LAWCORE_REF").read_text().strip(), summary=summary)
         requests = fetcher.requests - initial_requests
         retries = fetcher.retried - initial_retries
@@ -74,17 +91,13 @@ def _snapshot(args, started):
         (staging / "run.json").write_text(json.dumps(numbers, indent=2, default=lambda value: sorted(value) if isinstance(value, (set, frozenset)) else str(value)) + "\n")
         if only_kind:
             (staging / "manifest.json").unlink()
-        args.out.mkdir(parents=True, exist_ok=True)
-        written = []
-        try:
-            for path in staging.iterdir():
-                target = args.out / path.name
-                shutil.move(str(path), target)
-                written.append(target)
-        except Exception:
-            for path in written:
-                path.unlink()
-            raise
+        names = ["law.sqlite.xz", "run.json"]
+        if not only_kind:
+            names.append("manifest.json")
+        for name in names:
+            target = args.out / name
+            os.replace(staging / name, target)
+            written.append(target)
         if only_kind:
             print(f"trial build of kind {only_kind}: no manifest written, not publishable", file=sys.stderr)
 
@@ -113,6 +126,8 @@ def main(argv: list[str], *, started: datetime | None = None) -> int:
         if args.command == "snapshot":
             _snapshot(args, started)
         else:
+            if os.environ.get("CASA_LAW_ONLY_KIND"):
+                raise BuildError("cannot release with CASA_LAW_ONLY_KIND set")
             manifest = json.loads(args.base.read_text()) if args.base else None
             print(publish.release(args.out, manifest, publish.GhReleases()))
     except Exception as exc:

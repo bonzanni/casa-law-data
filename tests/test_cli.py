@@ -241,3 +241,74 @@ def test_empty_kind_matches_unset(tmp_path, official_world, monkeypatch):
     assert run(tmp_path / "b", official_world, "2026-12-14", "--fresh") == 0
     for name in ("law.sqlite.xz", "manifest.json"):
         assert (tmp_path / "a/out" / name).read_bytes() == (tmp_path / "b/out" / name).read_bytes()
+
+
+def test_snapshot_refuses_reserved_output_before_fetch(tmp_path, official_world, capsys):
+    out = tmp_path / "out"
+    staging = out / ".snapshot-in-progress"
+    staging.mkdir(parents=True)
+    (staging / "law.sqlite.xz").write_bytes(b"first run")
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 1
+    assert capsys.readouterr().err
+    assert not official_world.requests
+    assert (staging / "law.sqlite.xz").read_bytes() == b"first run"
+    assert list(out.iterdir()) == [staging]
+
+
+def test_snapshot_cleans_up_compression_failure(tmp_path, official_world, monkeypatch):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "other").write_bytes(b"existing")
+    def fail_copy(source, target, *args, **kwargs):
+        target.write(b"partial")
+        raise OSError("disk full")
+    monkeypatch.setattr(pub.shutil, "copyfileobj", fail_copy)
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 1
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == {"other": b"existing"}
+
+
+@pytest.mark.parametrize("name", ["law.sqlite.xz", "run.json", "manifest.json"])
+def test_snapshot_cleans_up_replace_failure(tmp_path, official_world, monkeypatch, name):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "other").write_bytes(b"existing")
+    original_replace = build_main.os.replace
+    def fail_replace(source, target):
+        if Path(target) == out / name:
+            raise OSError("replace failed")
+        return original_replace(source, target)
+    monkeypatch.setattr(build_main.os, "replace", fail_replace)
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 1
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == {"other": b"existing"}
+
+
+@pytest.mark.parametrize("kind", ["wet", " "])
+@pytest.mark.parametrize("first", [True, False])
+def test_release_refuses_filtered_environment(packaged, monkeypatch, capsys, kind, first):
+    out, base = packaged
+    fake = FakeReleases(None if first else base)
+    monkeypatch.setattr(pub, "GhReleases", lambda: fake)
+    monkeypatch.setenv("CASA_LAW_ONLY_KIND", kind)
+    base_path = out.parent / "base.json"
+    base_path.write_text(json.dumps(base))
+    option = ["--first"] if first else ["--base", str(base_path)]
+    assert build_main.main(["release", "--out", str(out), *option]) == 1
+    assert "CASA_LAW_ONLY_KIND" in capsys.readouterr().err
+    assert fake.created == []
+    if not first:
+        base_path.unlink()
+        assert build_main.main(["release", "--out", str(out), *option]) == 1
+        assert "CASA_LAW_ONLY_KIND" in capsys.readouterr().err
+        assert fake.created == []
+
+
+def test_run_seconds_include_compression(tmp_path, official_world, monkeypatch):
+    now = [0]
+    original_copy = pub.shutil.copyfileobj
+    def delayed_copy(source, target, *args, **kwargs):
+        now[0] += 15
+        return original_copy(source, target, *args, **kwargs)
+    monkeypatch.setattr(build_main, "monotonic", lambda: now[0])
+    monkeypatch.setattr(pub.shutil, "copyfileobj", delayed_copy)
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 0
+    assert json.loads((tmp_path / "out/run.json").read_text())["seconds"] == 15
