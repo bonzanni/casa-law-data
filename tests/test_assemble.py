@@ -403,3 +403,79 @@ def test_reconcile_wants_a_result_for_every_regulation_to_sweep(conn, official):
     s = build(conn, official, D14)
     with pytest.raises(asm.BuildError, match="BWBR0031268"):
         asm.reconcile(conn, official.inventory(D14), D14, [r for r in s.results if r.bwb_id != "BWBR0031268"])
+
+
+def test_wrong_manifest_identity_stops_before_text_request(conn, official):
+    official.regulation("BWBR0003045", versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    official.regulation("BWBR0031268", versions=[("2012-01-01_1", "2012-01-01", "9999-12-31")])
+    official.fail("BWBR0003045", "manifest_of_another_regulation")
+    meta = official.inventory(D14).regs["BWBR0003045"]
+    official.requests.clear()
+    with pytest.raises(asm.BuildError) as error:
+        asm.update_regulation(conn, meta, official.fetcher, D14, reuse_texts=True)
+    assert str(error.value) == "BWBR0003045: the version list served is that of BWBR0031268"
+    assert official.requests == [manifest_url("BWBR0003045")]
+    assert schema.version_rows(conn) == set()
+
+
+def test_unit_count_mismatch_evicts_cache_before_retry(conn, official, tmp_path, monkeypatch):
+    bwb_id, label = "BWBR0003045", "2025-01-01_0"
+    official.regulation(bwb_id, versions=[(label, "2025-01-01", "9999-12-31")])
+    put = schema.put_version
+    with monkeypatch.context() as patch:
+        patch.setattr(schema, "put_version", lambda *a, **kw: put(*a, **kw) - 1)
+        with pytest.raises(asm.BuildError) as error:
+            build(conn, official, D14, cache=tmp_path)
+    assert str(error.value) == f"{bwb_id} {label}: wrote 2 units, parsed 3"
+    assert official.requests.count(version_url(bwb_id, label)) == 1
+    assert list(tmp_path.iterdir()) == []
+    result = build(conn, official, D21, reuse_texts=False, cache=tmp_path)
+    assert result.texts_fetched == 1
+    assert official.requests.count(version_url(bwb_id, label)) == 2
+    assert len(list(tmp_path.glob(f"{bwb_id}_{label}_*.xml"))) == 1
+
+
+def test_assemble_reconciles_written_version_rows(conn, official):
+    official.regulation("BWBR0003045", versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    conn.execute("""CREATE TRIGGER damage_version AFTER INSERT ON version BEGIN
+        UPDATE version SET valid_from='2025-01-02', fingerprint='damaged'
+        WHERE bwb_id=NEW.bwb_id AND label=NEW.label;
+    END""")
+    with pytest.raises(asm.BuildError) as error:
+        build(conn, official, D14)
+    assert "BWBR0003045: version rows differ:" in str(error.value)
+    assert "2025-01-02" in str(error.value) and "damaged" in str(error.value)
+    assert official.requests.count(version_url("BWBR0003045", "2025-01-01_0")) == 1
+
+
+@pytest.mark.parametrize("column, value", [("fingerprint", "damaged"), ("valid_from", "2025-01-02")])
+def test_reconcile_detects_changed_version_fields(conn, official, column, value):
+    official.regulation("BWBR0003045", versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    result = build(conn, official, D14)
+    conn.execute(f"UPDATE version SET {column}=? WHERE bwb_id=?", (value, "BWBR0003045"))
+    with pytest.raises(asm.BuildError) as error:
+        asm.reconcile(conn, official.inventory(D14), D14, result.results)
+    assert "BWBR0003045: version rows differ:" in str(error.value)
+    assert value in str(error.value) and "2025-01-01_0" in str(error.value)
+
+
+def test_reconcile_rejects_duplicate_and_unexpected_results(conn, official):
+    official.regulation("BWBR0003045", versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    result = build(conn, official, D14).results[0]
+    inv = official.inventory(D14)
+    with pytest.raises(asm.BuildError) as error:
+        asm.reconcile(conn, inv, D14, [result, result])
+    assert str(error.value) == "sweep results differ from inventory: ['BWBR0003045']"
+    with pytest.raises(asm.BuildError) as error:
+        asm.reconcile(conn, inv, D14, [result, replace(result, bwb_id="BWBR0000777")])
+    assert str(error.value) == "sweep results differ from inventory: ['BWBR0000777']"
+
+
+def test_reconcile_detects_changed_version_label(conn, official):
+    official.regulation("BWBR0003045", versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")], xml=False)
+    result = build(conn, official, D14)
+    conn.execute("UPDATE version SET label='2025-01-01_1' WHERE bwb_id='BWBR0003045'")
+    with pytest.raises(asm.BuildError) as error:
+        asm.reconcile(conn, official.inventory(D14), D14, result.results)
+    assert "BWBR0003045: version rows differ:" in str(error.value)
+    assert "2025-01-01_0" in str(error.value) and "2025-01-01_1" in str(error.value)
