@@ -243,16 +243,22 @@ def test_empty_kind_matches_unset(tmp_path, official_world, monkeypatch):
         assert (tmp_path / "a/out" / name).read_bytes() == (tmp_path / "b/out" / name).read_bytes()
 
 
-def test_snapshot_refuses_reserved_output_before_fetch(tmp_path, official_world, capsys):
+@pytest.mark.parametrize("installed_asset", [False, True])
+def test_snapshot_refuses_reserved_output_before_fetch(tmp_path, official_world, capsys, installed_asset):
     out = tmp_path / "out"
     staging = out / ".snapshot-in-progress"
     staging.mkdir(parents=True)
     (staging / "law.sqlite.xz").write_bytes(b"first run")
+    if installed_asset:
+        (out / "law.sqlite.xz").write_bytes(b"installed")
     assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 1
-    assert capsys.readouterr().err
+    assert capsys.readouterr().err == (
+        f"{staging} exists: another snapshot is writing here, or one was killed; "
+        "if none is running, remove that folder and any law.sqlite.xz without a manifest.json, or use another --out\n"
+    )
     assert not official_world.requests
     assert (staging / "law.sqlite.xz").read_bytes() == b"first run"
-    assert list(out.iterdir()) == [staging]
+    assert {p.name for p in out.iterdir()} == ({staging.name, "law.sqlite.xz"} if installed_asset else {staging.name})
 
 
 def test_snapshot_cleans_up_compression_failure(tmp_path, official_world, monkeypatch):
@@ -312,3 +318,26 @@ def test_run_seconds_include_compression(tmp_path, official_world, monkeypatch):
     monkeypatch.setattr(pub.shutil, "copyfileobj", delayed_copy)
     assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 0
     assert json.loads((tmp_path / "out/run.json").read_text())["seconds"] == 15
+
+
+@pytest.mark.parametrize("stage", ["compression", "manifest"])
+def test_snapshot_cleans_up_keyboard_interrupt(tmp_path, official_world, monkeypatch, stage):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "other").write_bytes(b"existing")
+    if stage == "compression":
+        def interrupt_copy(source, target, *args, **kwargs):
+            target.write(b"partial")
+            raise KeyboardInterrupt
+        monkeypatch.setattr(pub.shutil, "copyfileobj", interrupt_copy)
+    else:
+        original_replace = build_main.os.replace
+        def interrupt_replace(source, target):
+            if Path(target) == out / "manifest.json":
+                assert (out / "law.sqlite.xz").exists()
+                raise KeyboardInterrupt
+            return original_replace(source, target)
+        monkeypatch.setattr(build_main.os, "replace", interrupt_replace)
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, official_world, "2026-12-14", "--fresh")
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == {"other": b"existing"}

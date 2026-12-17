@@ -24,12 +24,15 @@ CENTRAL = (ROOT / "central-laws.txt").read_text().splitlines()
 
 def _snapshot(args, started):
     clock = monotonic()
-    publish._require_empty_output(args.out)
-    if (args.out / "run.json").exists():
-        raise BuildError("output already contains: run.json")
     args.out.mkdir(parents=True, exist_ok=True)
     staging = args.out / ".snapshot-in-progress"
-    os.mkdir(staging)
+    try:
+        os.mkdir(staging)
+    except FileExistsError:
+        raise BuildError(
+            f"{staging} exists: another snapshot is writing here, or one was killed; "
+            "if none is running, remove that folder and any law.sqlite.xz without a manifest.json, or use another --out"
+        ) from None
     written = []
     try:
         publish._require_empty_output(args.out)
@@ -37,7 +40,7 @@ def _snapshot(args, started):
             raise BuildError("output already contains: run.json")
         _build_snapshot(args, started, clock, staging, written)
         staging.rmdir()
-    except Exception:
+    except BaseException:
         for path in written:
             path.unlink()
         shutil.rmtree(staging)
