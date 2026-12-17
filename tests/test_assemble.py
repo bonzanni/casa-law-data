@@ -479,3 +479,23 @@ def test_reconcile_detects_changed_version_label(conn, official):
         asm.reconcile(conn, official.inventory(D14), D14, result.results)
     assert "BWBR0003045: version rows differ:" in str(error.value)
     assert "2025-01-01_0" in str(error.value) and "2025-01-01_1" in str(error.value)
+
+
+def test_reconcile_rejects_extra_version_for_swept_regulation(conn, official):
+    bwb_id = "BWBR0003045"
+    official.regulation(bwb_id, versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    result = build(conn, official, D14)
+    conn.execute("INSERT INTO version(bwb_id, label, valid_from, valid_to, seen_from, fingerprint, text_sha512) "
+                 "VALUES (?, '2027-01-01_0', '2027-01-01', '9999-12-31', '2027-01-01', 'ab', '')", (bwb_id,))
+    with pytest.raises(asm.BuildError, match="BWBR0003045: version rows differ"):
+        asm.reconcile(conn, official.inventory(D14), D14, result.results)
+
+
+def test_reconcile_rejects_mismatched_result_row_identifier(conn, official):
+    bwb_id = "BWBR0003045"
+    official.regulation(bwb_id, versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    result = build(conn, official, D14).results[0]
+    row = next(iter(result.rows))
+    damaged = replace(result, rows=frozenset({("BWBR0000777", *row[1:])}))
+    with pytest.raises(asm.BuildError, match="BWBR0003045: version rows differ"):
+        asm.reconcile(conn, official.inventory(D14), D14, [damaged])
