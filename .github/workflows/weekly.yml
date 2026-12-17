@@ -1,0 +1,62 @@
+name: weekly
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+concurrency: snapshot
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      LAWCORE_PATH: ${{ github.workspace }}/lawcore-src
+    steps:
+      - uses: actions/checkout@v4
+      - id: lawcore
+        run: echo "ref=$(cat LAWCORE_REF)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: bonzanni/casa-specialist-law
+          ref: ${{ steps.lawcore.outputs.ref }}
+          path: lawcore-src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r tests/requirements.txt
+      - run: python -m pytest tests -q
+      - name: Verify the previous snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern manifest.json --pattern law.sqlite.xz
+          test "$(sha256sum law.sqlite.xz | cut -d' ' -f1)" = "$(jq -er .asset_sha256 manifest.json)"
+          xz -d law.sqlite.xz
+          test "$(sha256sum law.sqlite | cut -d' ' -f1)" = "$(jq -er .store_sha256 manifest.json)"
+      - run: python -m build snapshot --previous law.sqlite --out out
+      - name: Check snapshot sizes
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("out/manifest.json").read_text())
+          asset, store = manifest["asset_bytes"], manifest["store_bytes"]
+          if asset > 1536 * 1024**2 or store > 4 * 1024**3:
+              raise SystemExit(f"Snapshot too large: asset_bytes={asset}, store_bytes={store}")
+          PY
+      - name: Publish the snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m build release --out out --base manifest.json
+      - name: Record the published manifest
+        run: |
+          tag=$(python -c 'import json, sys; from build.publish import release_tag; print(release_tag(json.load(sys.stdin)))' < out/manifest.json)
+          cp out/manifest.json "manifests/$tag.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]"
+          git add "manifests/$tag.json"
+          git commit -m "Record $tag"
+          git push

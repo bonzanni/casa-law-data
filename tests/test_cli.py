@@ -1,0 +1,159 @@
+from datetime import datetime, timezone
+import json
+import lzma
+from pathlib import Path
+import re
+import sqlite3
+from unittest.mock import patch
+
+import pytest
+
+from build import __main__ as build_main, assemble as asm, inventory, publish as pub
+from lawcore import bwbxml, schema
+from test_inventory import idlist, zipped
+from test_publish import official_world
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def cli(args, world, *, started):
+    generated = args[args.index("--today") + 1]
+    if world.inventory_failure == "list_of_regulations_stale":
+        generated = "2026-12-01"
+    if world.inventory_failure == "list_of_regulations_500":
+        world.failures[inventory.LIST_URL] = "500"
+    world.urls[inventory.LIST_URL] = zipped(idlist(world.regs.values(), generated))
+
+    def fetcher(cache=None):
+        return world.fetcher if cache is None else world.fetcher_keeping(cache)
+
+    with patch.object(build_main, "Fetcher", fetcher), patch.object(build_main, "CENTRAL", ["BWBR0003045"]):
+        return build_main.main(args, started=started)
+
+
+def unpacked(path):
+    store = path.with_suffix("")
+    store.write_bytes(lzma.decompress(path.read_bytes()))
+    return store
+
+
+@pytest.fixture
+def packaged(tmp_path, official_world):
+    out = tmp_path / "out"
+    pub.package(official_world.previous_store, out, lawcore_ref="abc", summary=official_world.summary)
+    return out, {"built_at": "2026-12-07T03:00:00Z", "snapshot_date": "2026-12-07"}
+
+
+# tests/test_cli.py   (helper `official_world`: the fake of Task 11 plus a published previous store with snapshot date 2026-12-14; cli(args, world) runs main)
+STARTED = datetime(2026, 12, 21, 3, 0, 5, tzinfo=timezone.utc)
+def run(tmp_path, world, today, *start, started=STARTED):
+    return cli(["snapshot", *start, "--out", str(tmp_path / "out"), "--today", today], world, started=started)
+
+def test_a_weekly_run_writes_two_files(tmp_path, official_world):
+    assert run(tmp_path, official_world, "2026-12-21", "--previous", str(official_world.previous_store)) == 0
+    assert {p.name for p in (tmp_path / "out").iterdir()} == {"law.sqlite.xz", "manifest.json"}
+    m = json.loads((tmp_path / "out/manifest.json").read_text())
+    assert (m["snapshot_date"], m["built_at"], m["inventory_date"]) == ("2026-12-21", "2026-12-21T03:00:05Z", "2026-12-21")
+    assert m["parser_revision"] == bwbxml.parser_revision()
+
+def test_two_runs_for_the_same_day_are_two_releases(tmp_path, official_world):
+    later = datetime(2026, 12, 21, 9, 40, 0, tzinfo=timezone.utc); prev = ("--previous", str(official_world.previous_store))
+    assert run(tmp_path / "a", official_world, "2026-12-21", *prev) == 0
+    assert run(tmp_path / "b", official_world, "2026-12-21", *prev, started=later) == 0
+    a, b = (json.loads((tmp_path / d / "out/manifest.json").read_text()) for d in "ab")
+    assert (a["snapshot_date"], b["snapshot_date"]) == ("2026-12-21", "2026-12-21")
+    assert (a["built_at"], b["built_at"]) == ("2026-12-21T03:00:05Z", "2026-12-21T09:40:00Z") and pub.release_tag(a) != pub.release_tag(b)
+
+def test_a_store_written_by_another_parser_is_read_again_in_full_and_only_once(tmp_path, official_world, monkeypatch):
+    monkeypatch.setattr(bwbxml, "parser_revision", lambda: "0123456789abcdef")      # not the revision the previous store carries
+    assert run(tmp_path / "a", official_world, "2026-12-21", "--previous", str(official_world.previous_store)) == 0
+    m = json.loads((tmp_path / "a/out/manifest.json").read_text())
+    assert m["parser_revision"] == "0123456789abcdef" and m["texts_fetched"] == m["counts"]["versions"] > 0
+    week_later = datetime(2026, 12, 28, 3, 0, 5, tzinfo=timezone.utc)
+    again = run(tmp_path / "b", official_world, "2026-12-28", "--previous", str(unpacked(tmp_path / "a/out/law.sqlite.xz")), started=week_later)
+    assert again == 0 and json.loads((tmp_path / "b/out/manifest.json").read_text())["texts_fetched"] == 0
+
+def test_a_change_made_after_the_previous_run_read_that_regulation_is_in_the_next_snapshot(tmp_path, official_world):
+    # nothing records what changed: the next run reads every version list again
+    official_world.regulation("BWBR0031268", keep_changed_date=True,
+                              versions=[("2012-01-01_1", "2012-01-01", "2026-12-31"), ("2027-01-01_0", "2027-01-01", "9999-12-31")])
+    assert run(tmp_path, official_world, "2026-12-21", "--previous", str(official_world.previous_store)) == 0
+    rows = schema.version_rows(sqlite3.connect(unpacked(tmp_path / "out/law.sqlite.xz")), ["BWBR0031268"])
+    assert {(r[1], r[3]) for r in rows} == {("2012-01-01_1", "2026-12-31"), ("2027-01-01_0", "9999-12-31")}
+
+def test_one_of_previous_or_fresh_is_required_and_a_damaged_previous_is_refused(tmp_path, official_world):
+    assert run(tmp_path, official_world, "2026-12-21") != 0
+    bad = tmp_path / "bad.sqlite"; bad.write_bytes(b"<html>")
+    assert run(tmp_path, official_world, "2026-12-21", "--previous", str(bad)) == 1
+
+def test_a_fresh_build_from_nothing(tmp_path, official_world):
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh", "--cache", str(tmp_path / "cache")) == 0
+    m = json.loads((tmp_path / "out/manifest.json").read_text())
+    assert m["swept"] == m["counts"]["regulations"] - official_world.ended_count and m["texts_fetched"] == m["counts"]["versions"]
+
+def test_a_fresh_build_started_again_sees_what_changed_while_it_was_stopped(tmp_path, official_world):
+    start = ("--fresh", "--cache", str(tmp_path / "cache"))
+    official_world.fail("BWBR0031268", "xml_500")
+    assert run(tmp_path, official_world, "2026-12-14", *start) == 1
+    official_world.heal()
+    official_world.regulation("BWBR0003045", versions=[("2026-07-01_0", "2026-07-01", "2026-12-31"), ("2027-01-01_0", "2027-01-01", "9999-12-31")])
+    assert run(tmp_path, official_world, "2026-12-16", *start) == 0
+    rows = schema.version_rows(sqlite3.connect(unpacked(tmp_path / "out/law.sqlite.xz")), ["BWBR0003045"])
+    assert {(r[1], r[3]) for r in rows} == {("2026-07-01_0", "2026-12-31"), ("2027-01-01_0", "9999-12-31")}
+
+@pytest.mark.parametrize("failure", [("BWBR0003045", "xml_500"), ("BWBR0031268", "manifest_500"), (None, "list_of_regulations_stale"),
+                                     (None, "list_of_regulations_500")])
+def test_a_failed_run_writes_nothing(tmp_path, official_world, failure):
+    official_world.fail(*failure)
+    assert run(tmp_path, official_world, "2026-12-21", "--previous", str(official_world.previous_store)) == 1
+    assert not (tmp_path / "out").exists() or not any((tmp_path / "out").iterdir())
+
+class FakeReleases:
+    def __init__(self, latest): self.latest, self.created = latest, []
+    def latest_manifest(self): return self.latest
+    def create(self, tag, files): self.created.append((tag, sorted(f.name for f in files)))
+
+def test_nothing_is_published_when_the_base_moved_during_the_run(packaged):      # fixture: an out folder made by package(), and the base manifest
+    out, base = packaged; mine = json.loads((out / "manifest.json").read_text())
+    moved = FakeReleases({"built_at": "2026-12-16T11:00:00Z"})
+    with pytest.raises(asm.BuildError, match="published meanwhile"):
+        pub.release(out, base, moved)
+    assert moved.created == []
+    same = FakeReleases(dict(base)); assert pub.release(out, base, same) == pub.release_tag(mine)
+    assert same.created == [(pub.release_tag(mine), ["law.sqlite.xz", "manifest.json"])]
+    first = FakeReleases(None); pub.release(out, None, first); assert len(first.created) == 1
+    ahead = {**base, "snapshot_date": "2027-01-04"}; later = FakeReleases(dict(ahead))         # a fresh build for an earlier day than what is published
+    with pytest.raises(asm.BuildError, match="earlier day"):
+        pub.release(out, ahead, later)
+    assert later.created == []
+    for base_given, latest in ((None, dict(base)), (base, None)):                # a first build onto a repository that has a release; a base that is gone
+        late = FakeReleases(latest)
+        with pytest.raises(asm.BuildError, match="published meanwhile"):
+            pub.release(out, base_given, late)
+        assert late.created == []
+
+def test_the_command_reads_the_latest_release_itself(packaged, monkeypatch):
+    out, base = packaged; fake = FakeReleases({"built_at": "2026-12-16T11:00:00Z"}); monkeypatch.setattr(pub, "GhReleases", lambda: fake)
+    (out.parent / "base.json").write_text(json.dumps(base)); args = ["release", "--out", str(out), "--base", str(out.parent / "base.json")]
+    assert build_main.main(args) == 1 and fake.created == []
+    fake.latest = dict(base); assert build_main.main(args) == 0 and len(fake.created) == 1
+    assert build_main.main(["release", "--out", str(out), "--base", str(out.parent / "missing.json")]) == 1 and len(fake.created) == 1
+
+def test_a_run_made_again_for_an_earlier_day_than_its_base_is_refused_before_it_fetches(tmp_path, official_world):
+    assert run(tmp_path, official_world, "2026-12-07", "--previous", str(official_world.previous_store)) == 1     # the base is of 2026-12-14
+    assert official_world.fetcher.requests == 0 and not (tmp_path / "out/manifest.json").exists()
+
+def test_the_workflow_serialises_runs_and_publishes_only_through_the_command():
+    wf = (ROOT / ".github/workflows/weekly.yml").read_text()
+    assert re.search(r"^concurrency:\s*snapshot\s*$", wf, re.M) and "LAWCORE_PATH" in wf and "timeout-minutes: 300" in wf
+    assert wf.index("build snapshot") < wf.index("build release") and "gh release create" not in wf
+
+
+def test_build_time_is_utc_to_whole_seconds(tmp_path, official_world):
+    started = STARTED.replace(microsecond=500000)
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh", started=started) == 0
+    m = json.loads((tmp_path / "out/manifest.json").read_text())
+    info = schema.check_store(unpacked(tmp_path / "out/law.sqlite.xz"))
+    assert schema.valid_build_time(info.built_at) and schema.valid_build_time(m["built_at"])
+    assert info.built_at == m["built_at"] == "2026-12-21T03:00:05Z"
+    assert pub.release_tag(m) == "snapshot-20261221T030005Z"
