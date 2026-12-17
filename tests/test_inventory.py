@@ -57,6 +57,7 @@ def test_what_is_swept_and_what_has_ended():
     assert set(v.to_sweep(TODAY)) | set(v.ended(TODAY)) == set(v.regs) and not set(v.to_sweep(TODAY)) & set(v.ended(TODAY))
     coming = next(m for m in v.regs.values() if m.lapses_on and m.lapses_on > TODAY)
     assert coming.bwb_id in v.to_sweep(TODAY) and coming.bwb_id in v.to_sweep(coming.lapses_on - timedelta(days=1))
+    assert coming.bwb_id not in v.to_sweep(coming.lapses_on)
     assert coming.bwb_id in v.ended(coming.lapses_on)                  # the first day it no longer applies
 
 def test_the_official_citation_title_wins_and_the_latest_of_them():

@@ -34,6 +34,8 @@ def _read(response, max_bytes: int, until: bytes | None) -> bytes:
         if not chunk:
             if length is not None and len(data) != length:
                 raise OSError("Content-Length mismatch")
+            if until is not None:
+                raise OSError("marker missing before end of body")
             return bytes(data)
         data.extend(chunk)
         if len(data) > max_bytes:

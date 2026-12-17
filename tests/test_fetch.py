@@ -58,3 +58,15 @@ def test_a_body_shorter_than_its_content_length_is_tried_again(short_then_whole)
 def test_the_issuing_body_and_areas_from_the_head_of_a_wti():
     assert fetch.wti_info((FIX / "wti_head.xml").read_bytes()) == ("Veiligheid en Justitie", ["Ondernemingspraktijk"])
     assert fetch.wti_info(b"<wetstechnische-informatie><algemene-informatie/>") == ("", [])
+
+@pytest.mark.parametrize("body", [b"", b"<html>error</html>", b"<wetstechnische-informatie><algemene-informatie>"])
+def test_incomplete_wti_heads_are_retried_and_refused(body, counting):
+    f = fetch.Fetcher(retries=3, per_second=1000)
+    url = counting(body)
+    with pytest.raises(OSError):
+        fetch.wti_info(f.head_of(url, b"</algemene-informatie>"))
+    assert counting.requests == 3 and (f.requests, f.retried) == (3, 2)
+
+def test_wti_fixture_preserves_original_byte_length_and_line_endings():
+    body = (FIX / "wti_head.xml").read_bytes()
+    assert len(body) == 3000 and b"\r\n" in body
