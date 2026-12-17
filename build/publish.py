@@ -142,8 +142,17 @@ class GhReleases:
 
 
 def release(out: Path, base: dict | None, releases: Releases) -> str:
+    if (out / ".snapshot-in-progress").exists():
+        raise BuildError(".snapshot-in-progress exists")
     path = out / "manifest.json"
     manifest = json.loads(path.read_text())
+    asset = out / "law.sqlite.xz"
+    if not asset.exists():
+        raise BuildError("law.sqlite.xz is missing")
+    if asset.stat().st_size != manifest["asset_bytes"]:
+        raise BuildError("law.sqlite.xz size does not match manifest")
+    if _sha256(asset) != manifest["asset_sha256"]:
+        raise BuildError("law.sqlite.xz sha256 does not match manifest")
     latest = releases.latest_manifest()
     if (latest is None) != (base is None) or (latest is not None and latest["built_at"] != base["built_at"]):
         raise BuildError("another snapshot was published meanwhile")

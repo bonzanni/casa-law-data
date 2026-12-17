@@ -41,6 +41,10 @@ def _snapshot(args, started):
         _build_snapshot(args, started, clock, staging, written)
         staging.rmdir()
     except BaseException:
+        manifest = args.out / "manifest.json"
+        if manifest in written:
+            manifest.unlink()
+            written.remove(manifest)
         for path in written:
             path.unlink()
         shutil.rmtree(staging)

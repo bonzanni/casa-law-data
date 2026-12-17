@@ -341,3 +341,47 @@ def test_snapshot_cleans_up_keyboard_interrupt(tmp_path, official_world, monkeyp
     with pytest.raises(KeyboardInterrupt):
         run(tmp_path, official_world, "2026-12-14", "--fresh")
     assert {p.name: p.read_bytes() for p in out.iterdir()} == {"other": b"existing"}
+
+
+@pytest.mark.parametrize("problem", ["reservation", "missing", "size", "sha256"])
+def test_release_refuses_unfinished_or_mismatched_snapshot(packaged, problem):
+    out, _ = packaged
+    asset = out / "law.sqlite.xz"
+    if problem == "reservation":
+        (out / ".snapshot-in-progress").mkdir()
+    elif problem == "missing":
+        asset.unlink()
+    elif problem == "size":
+        asset.write_bytes(asset.read_bytes() + b"x")
+    else:
+        data = asset.read_bytes()
+        asset.write_bytes(bytes([data[0] ^ 1]) + data[1:])
+
+    class UncalledReleases:
+        def latest_manifest(self):
+            pytest.fail("latest_manifest called")
+        def create(self, tag, files):
+            pytest.fail("create called")
+
+    with pytest.raises(asm.BuildError, match="snapshot-in-progress|law.sqlite.xz"):
+        pub.release(out, None, UncalledReleases())
+
+
+def test_snapshot_rollback_removes_manifest_first(tmp_path, official_world, monkeypatch):
+    out = tmp_path / "out"
+    original_rmdir = Path.rmdir
+    original_unlink = Path.unlink
+    removed = []
+    def fail_staging_removal(path):
+        if path == out / ".snapshot-in-progress":
+            raise KeyboardInterrupt
+        return original_rmdir(path)
+    def record_unlink(path, *args, **kwargs):
+        if path.parent == out:
+            removed.append(path.name)
+        return original_unlink(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "rmdir", fail_staging_removal)
+    monkeypatch.setattr(Path, "unlink", record_unlink)
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, official_world, "2026-12-14", "--fresh")
+    assert removed[0] == "manifest.json"
