@@ -1,5 +1,5 @@
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime, timedelta
 import hashlib
 import json
 import lzma
@@ -113,6 +113,17 @@ def package(store: Path, out_dir: Path, *, lawcore_ref: str, summary: Summary) -
             (out_dir / asset.name).unlink()
             raise
     return manifest
+
+
+def due(latest: dict | None, now: datetime, min_age: timedelta = timedelta(days=6)) -> bool:
+    if now.utcoffset() != timedelta(0):
+        raise ValueError("now must be timezone-aware UTC")
+    if latest is None:
+        return True
+    built_at = latest.get("built_at")
+    if not schema.valid_build_time(built_at):
+        raise BuildError("latest manifest has missing or invalid built_at")
+    return now - datetime.fromisoformat(built_at) >= min_age
 
 
 def release_tag(manifest: dict) -> str:

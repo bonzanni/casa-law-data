@@ -132,6 +132,28 @@ def test_nothing_is_published_when_the_base_moved_during_the_run(packaged):     
             pub.release(out, base_given, late)
         assert late.created == []
 
+@pytest.mark.parametrize("built_at, expected", [
+    ("2026-12-15T03:00:05Z", "true"),
+    ("2026-12-15T03:00:06Z", "false"),
+])
+def test_due_command(monkeypatch, capsys, built_at, expected):
+    fake = FakeReleases({"built_at": built_at})
+    monkeypatch.setattr(pub, "GhReleases", lambda: fake)
+    assert build_main.main(["due"], started=STARTED) == 0
+    assert capsys.readouterr() == (expected + "\n", "")
+
+
+def test_due_command_reports_errors(monkeypatch, capsys):
+    fake = FakeReleases({})
+    monkeypatch.setattr(pub, "GhReleases", lambda: fake)
+    assert build_main.main(["due"]) == 1
+    output = capsys.readouterr()
+    assert output.out == "" and "built_at" in output.err
+    with patch.object(fake, "latest_manifest", side_effect=OSError("gh failed")):
+        assert build_main.main(["due"]) == 1
+    assert capsys.readouterr() == ("", "gh failed\n")
+
+
 def test_the_command_reads_the_latest_release_itself(packaged, monkeypatch):
     out, base = packaged; fake = FakeReleases({"built_at": "2026-12-16T11:00:00Z"}); monkeypatch.setattr(pub, "GhReleases", lambda: fake)
     (out.parent / "base.json").write_text(json.dumps(base)); args = ["release", "--out", str(out), "--base", str(out.parent / "base.json")]
@@ -147,6 +169,12 @@ def test_the_workflow_serialises_runs_and_publishes_only_through_the_command():
     wf = (ROOT / ".github/workflows/weekly.yml").read_text()
     assert re.search(r"^concurrency:\s*snapshot\s*$", wf, re.M) and "LAWCORE_PATH" in wf and "timeout-minutes: 300" in wf
     assert wf.index("build snapshot") < wf.index("build release") and "gh release create" not in wf
+    assert 'cron: "0 7 * * *"' in wf
+    assert wf.index("id: due") < wf.index("python -m build due") < wf.index("build snapshot")
+    steps = wf.split("\n      - ")
+    for action in ("build snapshot", "build release", "Record the published manifest"):
+        step = next(step for step in steps if action in step)
+        assert "if: steps.due.outputs.due == 'true'" in step
 
 
 def test_build_time_is_utc_to_whole_seconds(tmp_path, official_world):

@@ -1,6 +1,6 @@
 from contextlib import closing, contextmanager
 import dataclasses
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import lzma
 from pathlib import Path
@@ -14,6 +14,25 @@ from conftest import Response
 import install
 from lawcore import bwbxml, schema
 from test_assemble import D14, Official
+
+
+def test_due_without_a_release_or_after_six_days():
+    now = datetime(2026, 12, 24, 13, 31, 33, tzinfo=timezone.utc)
+    assert pub.due(None, now) is True
+    assert pub.due({"built_at": "2026-12-18T13:31:34Z"}, now) is False
+    assert pub.due({"built_at": "2026-12-18T13:31:33Z"}, now) is True
+
+
+@pytest.mark.parametrize("latest", [{}, {"built_at": "2026-12-18 13:31:33"}])
+def test_due_requires_a_valid_build_time(latest):
+    with pytest.raises(asm.BuildError, match="built_at"):
+        pub.due(latest, datetime(2026, 12, 24, tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize("zone", [None, timezone(timedelta(hours=1))])
+def test_due_requires_utc(zone):
+    with pytest.raises(ValueError, match="UTC"):
+        pub.due(None, datetime(2026, 12, 24, tzinfo=zone))
 
 
 class World(Official):

@@ -113,6 +113,7 @@ def main(argv: list[str], *, started: datetime | None = None) -> int:
     started = datetime.now(timezone.utc) if started is None else started.astimezone(timezone.utc)
     parser = argparse.ArgumentParser(prog="python -m build")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("due")
     snapshot = commands.add_parser("snapshot")
     start = snapshot.add_mutually_exclusive_group(required=True)
     start.add_argument("--previous", type=Path)
@@ -130,7 +131,10 @@ def main(argv: list[str], *, started: datetime | None = None) -> int:
     except SystemExit as exc:
         return 1 if exc.code else 0
     try:
-        if args.command == "snapshot":
+        if args.command == "due":
+            latest = publish.GhReleases().latest_manifest()
+            print("true" if publish.due(latest, started) else "false")
+        elif args.command == "snapshot":
             _snapshot(args, started)
         else:
             if os.environ.get("CASA_LAW_ONLY_KIND"):
