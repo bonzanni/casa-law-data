@@ -526,15 +526,21 @@ def test_missing_version_list_is_recorded_and_build_continues(conn, official, st
 def test_other_version_list_transport_failures_stop_build(conn, official, failure):
     from urllib.error import HTTPError
 
-    bwb_id = "BWBR0015091"
-    official.regulation(bwb_id, versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    redirected, bwb_id = "BWBR0003045", "BWBR0015091"
+    for regulation in (redirected, bwb_id):
+        official.regulation(regulation, versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
     original_open = official.open
     def open_with_failure(request, timeout):
+        if request.full_url == manifest_url(redirected):
+            raise HTTPError(request.full_url, 301, "redirect", {"Location": "https://repository.officiele-overheidspublicaties.nl/manifest.xml"}, None)
         if request.full_url == manifest_url(bwb_id):
             if failure == "500":
                 raise HTTPError(request.full_url, 500, "server error", {}, None)
             raise TimeoutError("timed out")
         return original_open(request, timeout)
     official.open = open_with_failure
-    with pytest.raises(asm.BuildError, match=f"{bwb_id}: version list"):
+    with pytest.raises(asm.BuildError) as error:
         build(conn, official, D14)
+    assert f"{bwb_id}: version list" in str(error.value)
+    assert ("500" if failure == "500" else "timed out") in str(error.value)
+    assert redirected not in str(error.value)
