@@ -174,3 +174,24 @@ def test_package_refuses_existing_pair_before_rename(tmp_path, built_store, summ
     with pytest.raises(asm.BuildError, match="law.sqlite.xz.*manifest.json"):
         pub.package(built_store, out, lawcore_ref="abc", summary=summary)
     assert {p.name: p.read_bytes() for p in out.iterdir()} == original
+
+
+def test_central_law_with_redirected_version_list_blocks_publication(tmp_path, official_world):
+    from urllib.error import HTTPError
+    from lawcore.official import manifest_url
+
+    bwb_id = "BWBR0003045"
+    original_open = official_world.open
+    def open_with_redirect(request, timeout):
+        if request.full_url == manifest_url(bwb_id):
+            raise HTTPError(request.full_url, 301, "moved", {"Location": "https://repository.officiele-overheidspublicaties.nl/manifest.xml"}, None)
+        return original_open(request, timeout)
+    official_world.open = open_with_redirect
+    store = tmp_path / "missing.sqlite"
+    with closing(schema.create_store(store)) as conn:
+        result = asm.assemble(conn, official_world.inventory(D14), official_world.fetcher, D14, reuse_texts=False)
+        assert result.without_text == (f"{bwb_id} not held",)
+        schema.finalize(conn, snapshot_date=str(D14), inventory_date=str(D14),
+                        built_at="2026-12-14T03:00:00Z", parser_revision=bwbxml.parser_revision())
+    with pytest.raises(asm.BuildError, match=bwb_id):
+        pub.publication_checks(store, None, [bwb_id], D14)

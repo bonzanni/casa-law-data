@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 from lawcore import bwbxml, official, schema, versions
 from lawcore.schema import VersionRow
 
-from .fetch import Fetcher, wti_info
+from .fetch import Fetcher, HTTPStatusError, wti_info
 from .inventory import Inventory, RegMeta
 
 
@@ -102,6 +102,14 @@ def update_regulation(conn, meta: RegMeta, fetcher: Fetcher, today: date, *, reu
     try:
         url = official.manifest_url(bwb_id)
         work, listed = versions.parse_manifest(fetcher.get(url, max_bytes=official.MAX_MANIFEST_BYTES))
+    except HTTPStatusError as exc:
+        if exc.status not in (301, 302, 303, 307, 308, 404):
+            raise BuildError(f"{bwb_id}: version list: {exc}") from exc
+        schema.drop_versions(conn, bwb_id, set())
+        authority, areas, changed = _stored_wti(conn, bwb_id)
+        ended_on = _ended_on(meta)
+        _put_regulation(conn, meta, authority, areas, ended_on, changed or "")
+        return RegResult(bwb_id, frozenset(), 0, 0, 0, (f"{bwb_id} not held",), False, ended_on)
     except (OSError, ValueError, LookupError, official.OfficialError, versions.ManifestError) as exc:
         raise BuildError(f"{bwb_id}: version list: {exc}") from exc
     if work.bwb_id != bwb_id:

@@ -3,6 +3,7 @@ from http.client import HTTPException
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import monotonic, sleep
+from urllib.error import HTTPError
 from urllib.request import Request
 from xml.etree import ElementTree as ET
 
@@ -13,9 +14,15 @@ from lawcore.versions import Version
 HOSTS = ("repository.officiele-overheidspublicaties.nl", "zoekservice.overheid.nl")
 
 
+class HTTPStatusError(OSError):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"HTTP status {status}")
+
+
 def _read(response, max_bytes: int, until: bytes | None) -> bytes:
     if response.status != 200:
-        raise OSError(f"HTTP status {response.status}")
+        raise HTTPStatusError(response.status)
     header = response.headers.get("Content-Length")
     try:
         length = int(header) if header is not None else None
@@ -77,6 +84,10 @@ class Fetcher:
                     return _read(response, max_bytes, until)
             except (OSError, HTTPException) as exc:
                 if attempt + 1 == self._retries:
+                    if isinstance(exc, HTTPError) and exc.code in (301, 302, 303, 307, 308, 404):
+                        raise HTTPStatusError(exc.code) from exc
+                    if isinstance(exc, HTTPStatusError):
+                        raise
                     raise OSError(str(exc)) from exc
         raise ValueError("retries must be positive")
 

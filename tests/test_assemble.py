@@ -499,3 +499,42 @@ def test_reconcile_rejects_mismatched_result_row_identifier(conn, official):
     damaged = replace(result, rows=frozenset({("BWBR0000777", *row[1:])}))
     with pytest.raises(asm.BuildError, match="BWBR0003045: version rows differ"):
         asm.reconcile(conn, official.inventory(D14), D14, [damaged])
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308, 404])
+def test_missing_version_list_is_recorded_and_build_continues(conn, official, status):
+    from urllib.error import HTTPError
+
+    missing, other = "BWBR0015091", "BWBR0003045"
+    for bwb_id in (missing, other):
+        official.regulation(bwb_id, versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    build(conn, official, D14)
+    original_open = official.open
+    def open_with_missing(request, timeout):
+        if request.full_url == manifest_url(missing):
+            raise HTTPError(request.full_url, status, "missing", {"Location": "https://repository.officiele-overheidspublicaties.nl/manifest.xml"}, None)
+        return original_open(request, timeout)
+    official.open = open_with_missing
+    result = build(conn, official, D21)
+    assert result.without_text == (f"{missing} not held",)
+    assert result.swept == 2
+    assert not conn.execute("SELECT 1 FROM version WHERE bwb_id=?", (missing,)).fetchone()
+    assert conn.execute("SELECT 1 FROM version WHERE bwb_id=?", (other,)).fetchone()
+
+
+@pytest.mark.parametrize("failure", ["500", "timeout"])
+def test_other_version_list_transport_failures_stop_build(conn, official, failure):
+    from urllib.error import HTTPError
+
+    bwb_id = "BWBR0015091"
+    official.regulation(bwb_id, versions=[("2025-01-01_0", "2025-01-01", "9999-12-31")])
+    original_open = official.open
+    def open_with_failure(request, timeout):
+        if request.full_url == manifest_url(bwb_id):
+            if failure == "500":
+                raise HTTPError(request.full_url, 500, "server error", {}, None)
+            raise TimeoutError("timed out")
+        return original_open(request, timeout)
+    official.open = open_with_failure
+    with pytest.raises(asm.BuildError, match=f"{bwb_id}: version list"):
+        build(conn, official, D14)
