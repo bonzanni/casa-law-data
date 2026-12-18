@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-18",
+  "built_at": "2026-12-18T13:31:33Z",
+  "inventory_date": "2026-12-18",
+  "store_sha256": "272adea3508355c51d0f19dc3032c522b455e3f410ebfa3a4c28464d678e1c89",
+  "store_bytes": 910675968,
+  "asset_sha256": "8d9ca35bcd3155ae73a4121ec522c6a2e779d0c76a7d628ce42e868cb3047d59",
+  "asset_bytes": 210050728,
+  "counts": {
+    "regulations": 47175,
+    "versions": 21726,
+    "units": 465418
+  },
+  "lawcore_ref": "5fe437e75c4e46922bb45929eccd8d37e95aa08e",
+  "parser_revision": "865664e4d785d6c0",
+  "swept": 21731,
+  "texts_fetched": 21726,
+  "removed": 0,
+  "digest_unchecked": 13309,
+  "without_text": [
+    "BWBR0015091 not held",
+    "BWBR0039789",
+    "BWBR0053328",
+    "BWBR0053375",
+    "BWBR0053444"
+  ],
+  "disagreements": [
+    "BWBR0039789",
+    "BWBR0053328",
+    "BWBR0053375",
+    "BWBR0053444"
+  ]
+}
