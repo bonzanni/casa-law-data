@@ -385,3 +385,14 @@ def test_snapshot_rollback_removes_manifest_first(tmp_path, official_world, monk
     with pytest.raises(KeyboardInterrupt):
         run(tmp_path, official_world, "2026-12-14", "--fresh")
     assert removed[0] == "manifest.json"
+
+
+def test_run_reports_status_conflicts_in_parsed_texts(tmp_path, official_world):
+    bwb_id = "BWBR0005108"
+    label = "2026-01-01_0"
+    official_world.regulation(bwb_id, versions=[(label, "2026-01-01", "9999-12-31")])
+    official_world.replace_text(bwb_id, label, (ROOT / "tests/fixtures/waterschapswet_excerpt.xml").read_bytes())
+    assert run(tmp_path, official_world, "2026-12-14", "--fresh") == 0
+    numbers = json.loads((tmp_path / "out/run.json").read_text())
+    assert numbers["status_conflicts"] == 5
+    assert numbers["texts_with_status_conflicts"] == 1

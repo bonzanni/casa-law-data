@@ -28,6 +28,8 @@ class RegResult:
     ended_on: str | None
     fields: tuple[str, ...] = ()
     overlaps: bool = False
+    status_conflicts: int = 0
+    texts_with_status_conflicts: int = 0
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,8 @@ class Summary:
     list_fields: dict[str, int]
     field_examples: dict[str, tuple[str, ...]]
     overlapping: tuple[str, ...] = ()
+    status_conflicts: int = 0
+    texts_with_status_conflicts: int = 0
 
 
 def _ended_on(meta, own_end=None):
@@ -90,7 +94,7 @@ def _write_text(conn, fetcher, bwb_id, version):
     if written != len(parsed.units):
         fetcher.forget(bwb_id, version)
         raise BuildError(f"wrote {written} units, parsed {len(parsed.units)}")
-    return written, text.digest_checked
+    return written, text.digest_checked, parsed.status_conflicts
 
 
 def update_regulation(conn, meta: RegMeta, fetcher: Fetcher, today: date, *, reuse_texts: bool) -> RegResult:
@@ -108,6 +112,7 @@ def update_regulation(conn, meta: RegMeta, fetcher: Fetcher, today: date, *, reu
     stored = dict(conn.execute("SELECT label, fingerprint FROM version WHERE bwb_id=?", (bwb_id,)))
     rows = set()
     units = fetched = unchecked = 0
+    status_conflicts = texts_with_status_conflicts = 0
     for candidate in candidates:
         span = versions.stored_span(candidate, listed, today)
         if span is None:
@@ -122,10 +127,12 @@ def update_regulation(conn, meta: RegMeta, fetcher: Fetcher, today: date, *, reu
             elif not version.has_xml:
                 schema.put_version(conn, bwb_id=bwb_id, version=version, parsed=None, text_sha512="")
             else:
-                written, checked = _write_text(conn, fetcher, bwb_id, version)
+                written, checked, conflicts = _write_text(conn, fetcher, bwb_id, version)
                 units += written
                 fetched += 1
                 unchecked += not checked
+                status_conflicts += conflicts
+                texts_with_status_conflicts += conflicts > 0
         except Exception as exc:
             raise BuildError(f"{bwb_id} {label}: {exc}") from exc
         rows.add((bwb_id, label, str(version.valid_from), str(version.valid_to), version.fingerprint))
@@ -142,7 +149,8 @@ def update_regulation(conn, meta: RegMeta, fetcher: Fetcher, today: date, *, reu
     _put_regulation(conn, meta, authority, areas, ended_on, work.wti_changed,
                     str(work.spent) if work.spent else "")
     return RegResult(bwb_id, frozenset(rows), units, fetched, unchecked, tuple(without_text),
-                     work.withdrawn != meta.lapses_on, ended_on, work.fields, _overlaps(listed, today))
+                     work.withdrawn != meta.lapses_on, ended_on, work.fields, _overlaps(listed, today),
+                     status_conflicts, texts_with_status_conflicts)
 
 
 def reconcile(conn, inventory: Inventory, today: date, results: Iterable[RegResult]) -> None:
@@ -213,4 +221,6 @@ def assemble(conn, inventory: Inventory, fetcher: Fetcher, today: date, *, reuse
         list_fields={key: len(ids) for key, ids in fields.items()},
         field_examples={key: tuple(sorted(ids)[:3]) for key, ids in fields.items()},
         overlapping=tuple(sorted(r.bwb_id for r in results if r.overlaps)),
+        status_conflicts=sum(r.status_conflicts for r in results),
+        texts_with_status_conflicts=sum(r.texts_with_status_conflicts for r in results),
     )
